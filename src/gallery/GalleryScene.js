@@ -54,6 +54,7 @@ export default class GalleryScene {
 
     this.mode = 'rail'
     this.autoTour = false
+    this.tourSpeed = 1
     this.focusTarget = null
     this.focusView = null
     this.rail = { s: 0, sTarget: 0, yaw: 0, yawTarget: 0, pitch: 0, pitchTarget: 0 }
@@ -246,6 +247,11 @@ export default class GalleryScene {
 
   setAutoTour(value) {
     this.autoTour = Boolean(value)
+  }
+
+  setTourSpeed(value) {
+    const speed = Number(value)
+    this.tourSpeed = Number.isFinite(speed) && speed > 0 ? speed : 1
   }
 
   /* ------------------------------------------------------------------ */
@@ -1061,6 +1067,8 @@ export default class GalleryScene {
       bayCount: this.bays.length,
       progress,
       targetProgress,
+      s: this._wrapS(this.rail.s),
+      period: L,
     })
   }
 
@@ -1260,7 +1268,7 @@ export default class GalleryScene {
     this.clockTime += dt
 
     if (this.autoTour && this.mode === 'rail') {
-      this.rail.sTarget += TOUR_SPEED * dt
+      this.rail.sTarget += TOUR_SPEED * this.tourSpeed * dt
     }
 
     const lookLambda = this.reducedMotion ? 16 : 6.5

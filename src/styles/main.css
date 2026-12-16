@@ -414,6 +414,99 @@ a {
   color: #7a5528;
 }
 
+.tour-speed {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-left: 6px;
+  margin-left: 2px;
+  border-left: 1px solid rgba(60, 48, 36, 0.12);
+}
+
+.tour-speed__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(60, 48, 36, 0.16);
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.tour-speed__btn:hover {
+  background: rgba(60, 48, 36, 0.08);
+  border-color: rgba(60, 48, 36, 0.3);
+}
+
+.tour-speed__menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 12px);
+  z-index: 30;
+  display: grid;
+  gap: 2px;
+  min-width: 58px;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background: linear-gradient(158deg, rgba(252, 247, 240, 0.96), rgba(243, 232, 217, 0.94));
+  box-shadow:
+    0 0 0 1px rgba(60, 48, 36, 0.05),
+    0 22px 46px -22px rgba(58, 38, 14, 0.5);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.tour-speed__opt {
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: #5c4a38;
+  text-align: center;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.tour-speed__opt:hover {
+  background: rgba(60, 48, 36, 0.08);
+  color: var(--ink);
+}
+
+.tour-speed__opt.is-selected {
+  background: #33281d;
+  color: #f8f0e4;
+}
+
+.speed-enter-active,
+.speed-leave-active {
+  transition: opacity 0.2s ease, transform 0.26s var(--ease);
+}
+
+.speed-enter-from,
+.speed-leave-to {
+  opacity: 0;
+  transform: translateY(6px) scale(0.96);
+}
+
+.gallery-app.is-focused .timeline {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(16px, -50%);
+}
+
 .tour-info {
   display: flex;
   flex-direction: column;

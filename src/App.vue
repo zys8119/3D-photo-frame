@@ -4,9 +4,37 @@ import GalleryScene from './gallery/GalleryScene.js'
 import { defaultArtworks, EXHIBITION } from './data/artworks.js'
 import ArtworkPanel from './components/ArtworkPanel.vue'
 import UploadDialog from './components/UploadDialog.vue'
+import Timeline from './components/Timeline.vue'
+import { readCaptureTime } from './utils/captureTime.js'
+
+const SLOT_POOL = defaultArtworks
+  .map(({ side, s, scale }) => ({ side, s, scale }))
+  .sort((a, b) => a.s - b.s)
+
+function toTimestamp(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return Date.now()
+}
+
+/** Sort by real capture time and lay the works out along the hall in that order. */
+function prepareInitialWorks(list) {
+  return list
+    .map((artwork) => ({ ...artwork, capturedAt: toTimestamp(artwork.capturedAt ?? artwork.date) }))
+    .sort((a, b) => a.capturedAt - b.capturedAt)
+    .map((artwork, index) => {
+      const slot = SLOT_POOL[index]
+      return slot ? { ...artwork, side: slot.side, s: slot.s, scale: slot.scale } : artwork
+    })
+}
+
+const TOUR_SPEEDS = [1, 1.5, 2, 3]
 
 const stageEl = ref(null)
-const works = ref(defaultArtworks.map((artwork) => ({ ...artwork })))
+const works = ref(prepareInitialWorks(defaultArtworks))
 const ready = ref(false)
 const loadProgress = ref(0)
 const initError = ref('')
@@ -17,8 +45,11 @@ const uploadOpen = ref(false)
 const toast = ref('')
 const hintDismissed = ref(false)
 const tourOn = ref(false)
+const tourSpeed = ref(1)
+const speedOpen = ref(false)
+const speedWrapEl = ref(null)
 const focusedVideoEl = shallowRef(null)
-const nav = ref({ bayIndex: 0, bayCount: 1, progress: 0, targetProgress: 0 })
+const nav = ref({ bayIndex: 0, bayCount: 1, progress: 0, targetProgress: 0, s: 0, period: 1 })
 
 const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)')
 let reducedMotion = Boolean(reducedMotionQuery?.matches)
@@ -127,6 +158,7 @@ async function boot() {
       },
     })
     scene = instance
+    instance.setTourSpeed(tourSpeed.value)
     await instance.init()
   } catch (error) {
     console.error('[gallery] Failed to start the 3D scene', error)
@@ -165,6 +197,17 @@ function toggleTour() {
   tourOn.value = !tourOn.value
   scene.setAutoTour(tourOn.value)
   if (tourOn.value) dismissHint()
+}
+
+function setTourSpeed(value) {
+  tourSpeed.value = value
+  speedOpen.value = false
+  scene?.setTourSpeed(value)
+}
+
+function onDocPointerDown(event) {
+  if (!speedOpen.value) return
+  if (speedWrapEl.value && !speedWrapEl.value.contains(event.target)) speedOpen.value = false
 }
 
 function openArtwork(artwork, lap = null) {
@@ -274,11 +317,13 @@ async function handleAddWorks(fileList) {
     try {
       const isVideo = file.type.startsWith('video/')
       const meta = isVideo ? await readVideoMeta(url) : await readImageMeta(url)
+      const captured = await readCaptureTime(file)
       const aspect = meta.width / meta.height
       const artwork = {
         id: `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         title: titleFromFilename(file.name),
-        date: formatMonthYear(new Date()),
+        date: formatMonthYear(captured),
+        capturedAt: captured.getTime(),
         location: 'Personal collection',
         description: isVideo
           ? 'A moving memory, freshly hung in the hall. Uploaded by you and framed in honey oak for everyone who wanders past.'
@@ -311,7 +356,7 @@ async function handleAddWorks(fileList) {
     return
   }
 
-  works.value.sort((a, b) => a.s - b.s)
+  works.value.sort((a, b) => (a.capturedAt ?? 0) - (b.capturedAt ?? 0))
   showToast(`${added.length} ${added.length === 1 ? 'work' : 'works'} added to the hall`)
   openArtwork(added[0])
 }
@@ -325,6 +370,11 @@ function onKeydown(event) {
   if (event.defaultPrevented || uploadOpen.value) return
 
   if (event.key === 'Escape') {
+    if (speedOpen.value) {
+      speedOpen.value = false
+      event.preventDefault()
+      return
+    }
     if (focused.value) {
       closeFocus()
       event.preventDefault()
@@ -358,6 +408,7 @@ function onKeydown(event) {
 onMounted(async () => {
   reducedMotionQuery?.addEventListener?.('change', onMotionChange)
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('pointerdown', onDocPointerDown, true)
   await nextTick()
   boot()
 })
@@ -367,6 +418,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(toastTimer)
   window.clearTimeout(hintTimer)
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('pointerdown', onDocPointerDown, true)
   reducedMotionQuery?.removeEventListener?.('change', onMotionChange)
   scene?.dispose()
   scene = null
@@ -441,7 +493,44 @@ onBeforeUnmount(() => {
           <path d="M7.5 4.5 13 10l-5.5 5.5" />
         </svg>
       </button>
+      <div ref="speedWrapEl" class="tour-speed">
+        <button
+          class="tour-speed__btn"
+          type="button"
+          aria-haspopup="listbox"
+          :aria-expanded="speedOpen"
+          aria-label="Automated tour speed"
+          @click="speedOpen = !speedOpen"
+        >
+          {{ tourSpeed }}×
+        </button>
+        <Transition name="speed">
+          <ul v-if="speedOpen" class="tour-speed__menu" role="listbox" aria-label="Tour speed">
+            <li v-for="speed in TOUR_SPEEDS" :key="speed">
+              <button
+                class="tour-speed__opt"
+                :class="{ 'is-selected': speed === tourSpeed }"
+                type="button"
+                role="option"
+                :aria-selected="speed === tourSpeed"
+                @click="setTourSpeed(speed)"
+              >
+                {{ speed }}×
+              </button>
+            </li>
+          </ul>
+        </Transition>
+      </div>
     </nav>
+
+    <Timeline
+      v-if="ready"
+      :works="works"
+      :wall-s="nav.s"
+      :period="nav.period"
+      :focused-id="focused?.id || null"
+      @select="openArtwork"
+    />
 
     <Transition name="hint">
       <div v-if="showHint" class="hint" role="note">

@@ -1,6 +1,10 @@
 <script setup>
-defineProps({
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import VideoControls from './VideoControls.vue'
+
+const props = defineProps({
   artwork: { type: Object, required: true },
+  videoEl: { type: Object, default: null },
   index: { type: Number, default: 0 },
   total: { type: Number, default: 1 },
   canPrev: { type: Boolean, default: false },
@@ -10,6 +14,82 @@ defineProps({
 defineEmits(['close', 'prev', 'next'])
 
 const pad = (value) => String(value).padStart(2, '0')
+
+const fullscreenOpen = ref(false)
+const fullscreenEl = ref(null)
+const fullscreenVideo = ref(null)
+let resumeWall = false
+
+function openFullscreen() {
+  const wall = props.videoEl
+  const target = fullscreenEl.value
+  if (!wall || !target) return
+  resumeWall = !wall.paused
+  fullscreenOpen.value = true
+  const el = fullscreenVideo.value
+  if (el) {
+    if (Number.isFinite(wall.currentTime)) el.currentTime = wall.currentTime
+    el.volume = wall.volume
+    el.muted = wall.muted
+    el.playbackRate = wall.playbackRate
+    el.play().catch(() => {})
+  }
+  wall.pause()
+  const request = target.requestFullscreen || target.webkitRequestFullscreen
+  try {
+    const result = request?.call(target)
+    if (result?.catch) result.catch(() => {})
+  } catch {
+    /* the fixed overlay still covers the viewport */
+  }
+}
+
+function closeFullscreen() {
+  if (!fullscreenOpen.value) return
+  const el = fullscreenVideo.value
+  const wall = props.videoEl
+  if (wall && el) {
+    if (Number.isFinite(el.currentTime)) wall.currentTime = el.currentTime
+    wall.volume = el.volume
+    wall.muted = el.muted
+    wall.playbackRate = el.playbackRate
+  }
+  if (el) el.pause()
+  fullscreenOpen.value = false
+  if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {})
+  if (wall && resumeWall) wall.play().catch(() => {})
+  resumeWall = false
+}
+
+function onFullscreenChange() {
+  if (fullscreenOpen.value && !document.fullscreenElement) closeFullscreen()
+}
+
+function onFullscreenKey(event) {
+  if (fullscreenOpen.value && event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+    closeFullscreen()
+  }
+}
+
+watch(
+  () => props.artwork.id,
+  () => {
+    if (fullscreenOpen.value) closeFullscreen()
+  },
+)
+
+onMounted(() => {
+  document.addEventListener('fullscreenchange', onFullscreenChange)
+  window.addEventListener('keydown', onFullscreenKey, true)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener('fullscreenchange', onFullscreenChange)
+  window.removeEventListener('keydown', onFullscreenKey, true)
+  if (fullscreenOpen.value) closeFullscreen()
+})
 </script>
 
 <template>
@@ -38,6 +118,11 @@ const pad = (value) => String(value).padStart(2, '0')
     <div class="art-panel__rule" aria-hidden="true"></div>
 
     <p class="art-panel__desc">{{ artwork.description }}</p>
+
+    <div v-if="artwork.isVideo && videoEl" class="art-panel__player">
+      <VideoControls :video="videoEl" @fullscreen="openFullscreen" />
+    </div>
+
     <p class="art-panel__credit">
       {{ artwork.credit ? `Photograph — ${artwork.credit}` : 'From your personal collection' }}
     </p>
@@ -67,6 +152,38 @@ const pad = (value) => String(value).padStart(2, '0')
         </svg>
       </button>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-show="fullscreenOpen"
+        ref="fullscreenEl"
+        class="video-fs"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`${artwork.title} — fullscreen film`"
+      >
+        <video
+          ref="fullscreenVideo"
+          class="video-fs__video"
+          :src="artwork.src"
+          preload="metadata"
+          playsinline
+        ></video>
+        <button
+          class="video-fs__close"
+          type="button"
+          aria-label="Exit fullscreen"
+          @click="closeFullscreen"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+        <div v-if="fullscreenVideo" class="video-fs__bar">
+          <VideoControls :video="fullscreenVideo" @fullscreen="closeFullscreen" />
+        </div>
+      </div>
+    </Teleport>
   </aside>
 </template>
 
@@ -200,6 +317,71 @@ const pad = (value) => String(value).padStart(2, '0')
   font-weight: 400;
   line-height: 1.76;
   color: #554637;
+}
+
+.art-panel__player {
+  margin: 0 0 14px;
+}
+
+.video-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  background: #090705;
+  color: #f4e9d7;
+}
+
+.video-fs__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #090705;
+}
+
+.video-fs__close {
+  position: absolute;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 244, 228, 0.28);
+  background: rgba(24, 17, 10, 0.62);
+  color: #f4e9d7;
+  transition: background 0.2s ease, transform 0.2s var(--ease);
+}
+
+.video-fs__close:hover {
+  background: rgba(24, 17, 10, 0.9);
+}
+
+.video-fs__close:active {
+  transform: scale(0.94);
+}
+
+.video-fs__close svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+  stroke-linecap: round;
+}
+
+.video-fs__bar {
+  position: absolute;
+  left: 50%;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  z-index: 2;
+  width: min(640px, calc(100vw - 32px));
+  transform: translateX(-50%);
 }
 
 .art-panel__credit {
