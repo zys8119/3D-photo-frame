@@ -27,7 +27,7 @@ const BAY_STEP = 4.2
 const CURVE_Z_PERIOD = 36
 const CURVE_X_AMP = 2.4
 const LOOKUP_STEPS = 2400
-const LAP_COPIES = [-1, 0, 1]
+const LAP_COPIES = [-2, -1, 0, 1, 2]
 const ARCH_LAP_BEHIND = 2
 const ARCH_LAP_AHEAD = 3
 const TOUR_SPEED = 0.3
@@ -57,6 +57,7 @@ export default class GalleryScene {
     this.tourSpeed = 1
     this.focusTarget = null
     this.focusView = null
+    this.lastRailLap = 0
     this.rail = { s: 0, sTarget: 0, yaw: 0, yawTarget: 0, pitch: 0, pitchTarget: 0 }
     this.curPos = null
     this.curLook = null
@@ -107,6 +108,7 @@ export default class GalleryScene {
 
     this.rail.s = this.sMin
     this.rail.sTarget = this.sMin
+    this.lastRailLap = Math.floor(this.rail.s / this.pathLength)
     const start = this._railDesired()
     this.curPos = start.pos.clone()
     this.curLook = start.look.clone()
@@ -598,11 +600,11 @@ export default class GalleryScene {
 
     // Mirrored across every repeated batch so the lighting wraps seamlessly.
     const stations = [5.2, 16.4, 27.6]
-    const laps = [-ARCH_LAP_BEHIND, -1, 0, 1, ARCH_LAP_AHEAD]
+    const laps = [-ARCH_LAP_BEHIND, -1, 0, 1, ARCH_LAP_BEHIND, ARCH_LAP_AHEAD]
     for (const lap of laps) {
       for (const s of stations) {
         const sample = this._sampleWorld(lap * this.pathLength + s)
-        const light = new THREE.RectAreaLight(0xffe6c4, 1.15, 3.6, 1.1)
+        const light = new THREE.RectAreaLight(0xffe6c4, 0.98, 3.6, 1.1)
         light.position.set(sample.pos.x, WALL_HEIGHT - 0.26, sample.pos.z)
         this.scene.add(light)
         light.lookAt(sample.pos.x + sample.tangent.x * 0.04, 0, sample.pos.z + sample.tangent.z * 0.04)
@@ -1011,6 +1013,7 @@ export default class GalleryScene {
       const s = runtime.lap * this.pathLength + anchor
       this.rail.s = s
       this.rail.sTarget = s
+      this.lastRailLap = Math.floor(s / this.pathLength)
     }
     this.rail.yaw = 0
     this.rail.yawTarget = 0
@@ -1276,6 +1279,10 @@ export default class GalleryScene {
     this.rail.pitch = damp(this.rail.pitch, this.rail.pitchTarget, lookLambda, dt)
     this.rail.s = damp(this.rail.s, this.rail.sTarget, this.reducedMotion ? 10 : 2.8, dt)
 
+    const lapNow = Math.floor(this.rail.s / this.pathLength)
+    const wrappedLap = lapNow !== this.lastRailLap
+    this.lastRailLap = lapNow
+
     let desiredPos
     let desiredLook
     let positionLambda
@@ -1290,9 +1297,16 @@ export default class GalleryScene {
       positionLambda = this.reducedMotion ? 14 : 4.4
     }
 
-    const k = 1 - Math.exp(-positionLambda * dt)
-    this.curPos.lerp(desiredPos, k)
-    this.curLook.lerp(desiredLook, k)
+    if (this.mode === 'rail' && wrappedLap) {
+      // The corridor repeats every period, so the matching canonical spot is
+      // visually identical: snap instead of gliding back through the hall.
+      this.curPos.copy(desiredPos)
+      this.curLook.copy(desiredLook)
+    } else {
+      const k = 1 - Math.exp(-positionLambda * dt)
+      this.curPos.lerp(desiredPos, k)
+      this.curLook.lerp(desiredLook, k)
+    }
     this.camera.position.copy(this.curPos)
     this.camera.lookAt(this.curLook)
 
