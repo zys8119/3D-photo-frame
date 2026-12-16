@@ -527,7 +527,6 @@ onBeforeUnmount(() => {
       v-if="ready"
       :works="works"
       :wall-s="nav.s"
-      :period="nav.period"
       :focused-id="focused?.id || null"
       @select="openArtwork"
     />

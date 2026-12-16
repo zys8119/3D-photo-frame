@@ -4,7 +4,6 @@ import { computed, ref } from 'vue'
 const props = defineProps({
   works: { type: Array, required: true },
   wallS: { type: Number, default: 0 },
-  period: { type: Number, default: 1 },
   focusedId: { type: String, default: null },
 })
 
